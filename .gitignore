@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+static/input*.png
+static/stego*.png
+static/tile_map.png
+experiments/cache/

@@ -1,0 +1,9 @@
+numpy
+numba
+scipy
+pillow
+flask
+
+# experiments and tests
+matplotlib
+pytest

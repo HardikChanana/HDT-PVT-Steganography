@@ -1,6 +1,6 @@
 import cv2
 import os
-from steganography import embed_data, extract_data
+from steganography_v1 import embed_data, extract_data
 
 def embed_data_color(input_path, message, key):
     """

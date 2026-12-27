@@ -20,11 +20,14 @@ def embed():
     input_path = "static/input.png"
     image.save(input_path)
 
-    stego_path, tiles = embed_data(input_path, message, key)
+    try:
+        stego_path, tiles = embed_data(input_path, message, key)
+    except ValueError as error:
+        return render_template("index.html", message=f"⚠️ {error}")
 
     psnr_val   = psnr(input_path, stego_path)
     mse_val    = mse(input_path, stego_path)
-    capacity   = embedding_capacity(len(message) * 8, input_path)
+    capacity   = embedding_capacity(len(message.encode('utf-8')) * 8, input_path)
     tile_map   = draw_tiles(input_path, tiles)
 
     return render_template(
@@ -56,4 +59,4 @@ def extract():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
