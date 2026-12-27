@@ -1,6 +1,6 @@
 """Classical tests with a cover baseline, extraction check and capacity.
 
-Usage: python experiments/run_classical.py IMAGE_DIR OUT_DIR
+Usage: python experiments/run_classical.py IMAGE_DIR OUT_DIR [boss]
 """
 import csv
 import hashlib
@@ -16,6 +16,7 @@ from scipy.stats import chi2
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import methods  # noqa: E402
+from run_detection import image_ids  # noqa: E402
 hdt = methods.hdt
 NAMES = ("lsbr", "lsbm", "pvd", "v1", "variable", "hill")
 PAYLOADS = (0.1, 0.4)
@@ -106,8 +107,7 @@ def work(path):
 def main():
     images, out = sys.argv[1:3]
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(HERE, "image_list.csv"), encoding="utf-8") as f:
-        ids = [r["ImageID"] for r in csv.DictReader(f)][400:]
+    ids = image_ids("boss" if sys.argv[3:] == ["boss"] else "main")
     tot = {}
     with ProcessPoolExecutor(4) as ex, \
             open(os.path.join(out, "classical.csv"), "w", newline="") as a, \

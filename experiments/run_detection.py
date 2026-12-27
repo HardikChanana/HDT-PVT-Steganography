@@ -1,8 +1,9 @@
 """Embed, extract features and train detectors.
 
-Usage: python experiments/run_detection.py pilot|main IMAGE_DIR OUT_DIR
+Usage: python experiments/run_detection.py pilot|pilot4|main|boss IMAGE_DIR OUT_DIR
 The first 400 images of image_list.csv are the pilot set (design choices); the
-other 2,000 are used only for the reported results.
+other 2,000 are used only for the reported results. "boss" runs the same
+comparison on the BOSSbase 1.01 images listed in boss_list.txt.
 """
 import csv
 import hashlib
@@ -25,11 +26,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAYLOADS = (0.1, 0.2, 0.4)
 CHUNK = 100
 SPLITS = 10
+TABLES = {"pilot": methods.PILOT, "pilot4": methods.PILOT4}
 
 
 def work(args):
     path, name, names, payloads = args
-    table = methods.PILOT if name == "pilot" else methods.METHODS
+    table = TABLES.get(name, methods.METHODS)
     img = np.array(Image.open(path))
     iid = os.path.basename(path)
     out = {("cover", 0.0, s): f(img).astype(np.float32) for s, f in features.SETS.items()}
@@ -58,14 +60,21 @@ def score(a):
     return (m, p, s, seed) + classifier.detect(np.load(cover), np.load(stego), seed)
 
 
+def image_ids(name):
+    if name == "boss":
+        with open(os.path.join(HERE, "boss_list.txt")) as f:
+            return f.read().split()
+    with open(os.path.join(HERE, "image_list.csv"), encoding="utf-8") as f:
+        ids = [r["ImageID"] for r in csv.DictReader(f)]
+    return ids[:400] if name.startswith("pilot") else ids[400:]
+
+
 def main():
     name, images, outdir = sys.argv[1:4]
     os.makedirs(outdir, exist_ok=True)
-    with open(os.path.join(HERE, "image_list.csv"), encoding="utf-8") as f:
-        ids = [r["ImageID"] for r in csv.DictReader(f)]
-    ids = ids[:400] if name == "pilot" else ids[400:]
-    names = list(methods.PILOT if name == "pilot" else methods.METHODS)
-    payloads = (0.1, 0.4) if name == "pilot" else PAYLOADS
+    ids = image_ids(name)
+    names = list(TABLES.get(name, methods.METHODS))
+    payloads = (0.1, 0.4) if name.startswith("pilot") else PAYLOADS
     jobs = [(os.path.join(images, i + ".png"), name, names, payloads) for i in ids]
     t0 = time.time()
     cache = os.path.join(HERE, "cache", name)

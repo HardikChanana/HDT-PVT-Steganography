@@ -1,4 +1,5 @@
 """Embedding methods compared in the paper. All take (cover, bits, key)."""
+import hashlib
 import os
 import sys
 
@@ -153,12 +154,15 @@ def v1(img, bits, key):
     return px.astype(np.uint8)
 
 
-def hill(img, bits, key):
+def hill(img, bits, key, fixed=None):
     """HILL costs (Li et al. 2014) with an optimal ternary embedding simulator."""
     x = img.astype(np.float64)
     kb = np.array([[-1, 2, -1], [2, -4, 2], [-1, 2, -1]], float)
     r = uniform_filter(np.abs(convolve(x, kb, mode="reflect")), 3, mode="reflect")
     rho = uniform_filter(1.0 / (r + 1e-10), 15, mode="reflect")
+
+    if fixed is not None:                 # pixels that must not change
+        rho = np.where(fixed, 1e30, rho)
 
     def probs(lam):
         e = np.exp(-np.minimum(lam * rho, 700))
@@ -212,5 +216,27 @@ PILOT = {
     "narrow_2bit": ours(range_low=(0, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192),
                         range_bits=(1,) * 4 + (2,) * 8),
     "lsbm": lsb_matching,
+    "hill": hill,
+}
+
+
+def parity_pivot(img, bits, key):
+    """Tiles and pivots from the key; the bit of a pixel is the parity of its
+    difference from the pivot. Changes are +-1, placed with HILL costs of the
+    cover (optimal coding simulated). Pivots are never changed."""
+    master = hashlib.sha256(key + b"tiles").digest()
+    x0, r = hdt.logistic_seed(master)
+    keep = np.zeros(img.shape, bool)
+    for r0, c0, h, w, p, _ in hdt.variable_tiles(*img.shape, x0, r, hdt.TILE_MIN, hdt.TILE_MAX):
+        keep[r0 + p // w, c0 + p % w] = True
+    return hill(img, bits, key, keep)
+
+
+# Ways to keep tiling and PVD with smaller changes (pilot images)
+PILOT4 = {
+    "variable": ours(),
+    "one_bit": ours(range_bits=(1,) * 7),
+    "one_bit_noshift": ours(range_bits=(1,) * 7, shift=False),
+    "parity_pivot": parity_pivot,
     "hill": hill,
 }

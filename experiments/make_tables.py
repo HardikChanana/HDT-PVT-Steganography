@@ -37,9 +37,8 @@ def write(folder, name, lines):
         f.write("\n".join(lines) + "\n")
 
 
-def main():
-    out = sys.argv[1]
-    t = error_table()
+def detection_tables(out, prefix, suffix):
+    t = error_table(prefix + "_detection.csv")
     head = r"Method & " + " & ".join(r"\multicolumn{3}{c}{%s}" % n for _, n in FEATURES) + r" \\"
     pay = " & " + " & ".join(["0.1 & 0.2 & 0.4"] * 3) + r" \\ \midrule"
     rule = r"\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}"
@@ -47,8 +46,8 @@ def main():
     for m, lab in MAIN:
         lines.append(lab + " & " + " & ".join(
             "%.3f" % t[m, p, f].mean() for f, _ in FEATURES for p in PAY) + r" \\")
-    write(out, "table_detection", lines + [r"\bottomrule", r"\end{tabular}"])
-    print("largest SD over splits", max(v.std(ddof=1) for v in t.values()))
+    write(out, "table_detection" + suffix, lines + [r"\bottomrule", r"\end{tabular}"])
+    print(prefix, "largest SD over splits", max(v.std(ddof=1) for v in t.values()))
 
     lines = [r"\begin{tabular}{l*{9}{c}}", r"\toprule", head.replace("Method", "Variant"), rule, pay]
     lines.append("Proposed: $P_E$ & " + " & ".join(
@@ -62,8 +61,13 @@ def main():
                 b.append(r"{\scriptsize$\pm$%.3f}" % h)
                 print(m, f, p, "%.4f +- %.4f" % (d, h))
         lines += [lab + " & " + " & ".join(a) + r" \\", " & " + " & ".join(b) + r" \\"]
-    write(out, "table_ablation", lines + [r"\bottomrule", r"\end{tabular}"])
+    write(out, "table_ablation" + suffix, lines + [r"\bottomrule", r"\end{tabular}"])
 
+
+def main():
+    out = sys.argv[1]
+    detection_tables(out, "main", "")
+    detection_tables(out, "boss", "_boss")
     q = {}
     for r in rows("detection", "main_distortion.csv"):
         q.setdefault((r["method"], float(r["payload_bpp"])), []).append(
@@ -80,17 +84,17 @@ def main():
         print(m, "images without room", [int(np.isnan(a[p][:, 0]).sum()) for p in PAY])
     write(out, "table_quality", lines + [r"\bottomrule", r"\end{tabular}"])
 
-    lines = [r"\begin{tabular}{llrrccc}", r"\toprule",
-             r"Image & Size & Bytes & bpp & MSE & PSNR (dB) & PSNR, first version (dB) \\ \midrule"]
+    lines = [r"\begin{tabular}{lrrccc}", r"\toprule",
+             r" & & & \multicolumn{3}{c}{PSNR (dB)} \\ \cmidrule(lr){4-6}",
+             r"Image & Bytes & bpp & Wu--Tsai PVD & First version & Proposed \\ \midrule"]
     last = None
-    for r in rows("benchmark", "benchmark.csv"):
-        name = r["image"].replace("_color", " (colour)").capitalize()
+    for r in rows("benchmark", "benchmark_sipi.csv"):
+        name = r["image"].capitalize() + (" (colour)" if r["colour"] == "1" else "")
         if last and name != last:
             lines.append(r"\addlinespace")
-        size = r["size"].replace("x", r"$\times$")
-        lines.append("%s & %s & %s & %.3f & %.3f & %.2f & %.2f \\\\" % (
-            name if name != last else "", size if name != last else "", r["payload_bytes"],
-            float(r["payload_bpp"]), float(r["mse"]), float(r["psnr_db"]), float(r["psnr_db_v1"])))
+        lines.append(" & ".join([name if name != last else "", r["payload_bytes"], "%.3f" % float(r["payload_bpp"])]
+                                + ["%.2f" % float(r["psnr_db_" + m]) if r["psnr_db_" + m] else "--"
+                                   for m in ("pvd", "v1", "variable")]) + r" \\")
         last = name
     write(out, "table_benchmark", lines + [r"\bottomrule", r"\end{tabular}"])
 
