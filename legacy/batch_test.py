@@ -1,7 +1,7 @@
 import os
 import csv
 import shutil
-from steganography import embed_data
+from steganography_v1 import embed_data
 from utils import psnr, mse, embedding_capacity, draw_tiles
 
 def run_batch_tests():

@@ -28,9 +28,11 @@ def bits_to_text(bits):
 ################################
 
 def mse(original, stego):
-
-    img1 = np.array(Image.open(original).convert("L"), dtype=np.float32)
-    img2 = np.array(Image.open(stego).convert("L"),    dtype=np.float32)
+    """Mean squared error over all pixels and, for colour images, channels."""
+    a, b = Image.open(original), Image.open(stego)
+    mode = "L" if b.mode == "L" else "RGB"
+    img1 = np.array(a.convert(mode), dtype=np.float64)
+    img2 = np.array(b.convert(mode), dtype=np.float64)
 
     return float(np.mean((img1 - img2) ** 2))
 

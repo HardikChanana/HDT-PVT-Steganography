@@ -1,362 +1,99 @@
-# HDT-PVD Image Steganography System
+# HDT-PVD: key-driven tiling for pixel value differencing steganography
 
-## Overview
+HDT-PVD hides an encrypted message in a PNG image. A secret key sets the size of
+every tile, the reference (pivot) pixel inside it and the borders of the
+difference ranges. The message goes to the most textured pixels. Grey and
+RGB images are supported.
 
-This project implements a highly secure, stealth-focused **Image Steganography System** using the proposed **Hybrid Dynamic Tiling Pixel Value Differencing (HDT-PVD)** algorithm.
+> The method is harder to detect than LSB replacement, LSB matching and the
+> original PVD method in our tests, but it **is detectable**, above all at high
+> payloads. It is research code, not a tool for protecting people at risk.
 
-Designed for real-world secure covert communication, this system prioritizes **statistical invisibility** over raw payload capacity. Unlike conventional techniques such as **Least Significant Bit (LSB)** and traditional **Pixel Value Differencing (PVD)**, the proposed method introduces:
+## How it works
 
-- Chaotic key-driven dynamic tiling
-- Dynamic median variance thresholding
-- Randomized pivot selection
+1. The password (and an optional nonce per image) is stretched with scrypt and
+   split into independent subkeys.
+2. A logistic map with a 52-bit keyed start draws the height and width (3 to 8
+   pixels), the pivot and the range shift of every tile. Tiles cover each pixel
+   exactly once.
+3. Every pixel gets the range that holds its difference from the pivot.
+   Embedding never moves a pixel out of its range and never changes a pivot.
+4. The image rebuilt from range midpoints is therefore the same for sender and
+   receiver. Both compute the same texture cost from it, so no location map is
+   needed.
+5. The encrypted message goes to the lowest-cost pixels in a secret order. A
+   header holds the length, the cost limit and an authentication tag. A wrong
+   key gives an error and no output.
 
-These mechanisms make hidden information significantly more resistant to modern statistical steganalysis while maintaining excellent visual quality.
+| Difference | 0–3 | 4–7 | 8–15 | 16–31 | 32–63 | 64–127 | 128–255 |
+|---|---|---|---|---|---|---|---|
+| Bits | 1 | 1 | 1 | 2 | 2 | 3 | 3 |
 
-The framework supports both:
+(before the keyed shift of the borders)
 
-- **8-bit Grayscale Images**
-- **24-bit RGB Color Images**
+## Results in short
 
-and can securely embed payloads of up to **6000 bytes** in RGB images while preserving statistical parity across individual color channels.
+Detection error on 2,000 photographs that were not used for design decisions;
+0.5 means guessing, higher is better. One detector was trained per method and
+payload (subset of the spatial rich model, ensemble classifier).
 
-A **Flask-based web application** is also included for embedding, extraction, and real-time performance analysis.
+| Method | 0.1 bpp | 0.2 bpp | 0.4 bpp |
+|---|---|---|---|
+| LSB matching | 0.106 | 0.064 | 0.037 |
+| Wu–Tsai PVD | 0.033 | 0.015 | 0.005 |
+| HDT-PVD, first version | 0.020 | 0.005 | 0.002 |
+| **HDT-PVD** | **0.371** | **0.276** | **0.152** |
+| HILL (simulated) | 0.437 | 0.366 | 0.247 |
 
----
+Variable tiles did not change these errors compared with fixed 5×5 tiles. They
+gave a small gain against an attack that looks for a 5×5 grid (0.414 against
+0.372 at 0.4 bpp). All tables are in `results-v2/`.
 
-# Features
-
-- 🔒 **Extreme-Stealth PVD**
-  - Eliminates the characteristic "step effect" found in conventional PVD methods, improving resistance against Pixel Difference Histogram (PDH) attacks.
-
-- 🔑 **Chaotic Key Generation**
-  - Uses a SHA-256 seeded Logistic Map to generate unpredictable dynamic tiles.
-
-- 📊 **Median Variance Segregation (50% Shield)**
-  - Computes the global median variance and embeds data only inside highly textured regions.
-
-- 🌈 **RGB Color Extension**
-  - Supports secure embedding independently across R, G, and B channels.
-
-- 📈 **Statistical Resistance**
-  - Resistant against:
-    - Pixel Difference Histogram (PDH)
-    - Chi-Square Analysis
-    - RS Steganalysis
-
-- 🌐 **Flask Web Interface**
-  - Embed and extract messages through an intuitive browser interface.
-
-- 📉 **Automatic Evaluation**
-  - Computes:
-    - PSNR
-    - MSE
-    - Embedding Capacity
-    - Tile Mapping
-    - Statistical Analysis
-
----
-
-# System Architecture
-
-## Embedding Process
-
-```text
-Input Image (Grayscale / RGB)
-            +
-      Secret Message
-            +
-        Secret Key
-            │
-            ▼
- SHA-256 Seed Generation
-            │
-            ▼
- Chaotic Logistic Map
-            │
-            ▼
- Dynamic Tile Generation
-            │
-            ▼
- Local Variance Computation
-            │
-            ▼
- Global Median Threshold
-            │
-            ▼
- Random Pivot Selection
-            │
-            ▼
- PVD Data Embedding
-(Only in σ²tile > σ²median)
-            │
-            ▼
-        Stego Image
-```
-
-## Extraction Process
-
-```text
-Stego Image
-     +
- Secret Key
-      │
-      ▼
-SHA-256 Seed Generation
-      │
-      ▼
-Logistic Map Synchronization
-      │
-      ▼
-Tile Reconstruction
-      │
-      ▼
-Variance Recalculation
-      │
-      ▼
-Pivot Identification
-      │
-      ▼
-Pixel Difference Analysis
-      │
-      ▼
-Recovered Bitstream
-      │
-      ▼
-Recovered Secret Message
-```
-
----
-
-# Project Structure
-
-```text
-HDT-PVD-Steganography
-│
-├── datasets/
-│   ├── baboon.png
-│   ├── baboon_color.png
-│   ├── boat.png
-│   ├── boat_color.png
-│   ├── jet.png
-│   ├── jet_color.png
-│   ├── lena.png
-│   ├── lena_color.png
-│   ├── peppers.png
-│   └── peppers_color.png
-│
-├── results/                      # Grayscale experiment outputs
-├── color-results/                # RGB experiment outputs
-│
-├── static/
-│   ├── input.png
-│   ├── stego_input.png
-│   └── style.css
-│
-├── templates/
-│   └── index.html
-│
-├── app.py
-├── batch_test.py
-├── batch_test_color.py
-├── resistance_analysis.py
-├── resistance_analysis_color.py
-├── plot_graphs.py
-├── plot_graphs_color.py
-├── steganography.py
-├── utils.py
-├── README.md
-└── requirements.txt
-```
-
----
-
-# Installation
-
-## 1. Clone the Repository
-
-```bash
-git clone https://github.com/Ares-1609/HDT-PVD-Steganography.git
-
-cd HDT-PVD-Steganography
-```
-
----
-
-## 2. Install Dependencies
-
-```bash
-pip install flask pillow numpy scipy matplotlib opencv-python
-```
-
-Or install from:
+## Use
 
 ```bash
 pip install -r requirements.txt
+python app.py            # web app at http://127.0.0.1:5000
 ```
 
----
+```python
+from steganography import embed_data, extract_data
 
-# Running the Application
+embed_data("cover.png", "secret text", key="a long password", nonce="image-001",
+           output_path="stego.png")
+extract_data("stego.png", key="a long password", nonce="image-001")
+```
 
-Start the Flask server:
+Use a new key or nonce for every image. Save the result as PNG: JPEG
+compression or resizing destroys the message.
+
+## Repeat the experiments
 
 ```bash
-python app.py
+python -m pytest tests                                   # round trips, wrong keys, tiling
+python experiments/fetch_images.py                       # 2,400 CC BY photos (see image_list.csv)
+python experiments/run_detection.py main experiments/cache/images results-v2/detection
+python experiments/run_classical.py experiments/cache/images results-v2/classical
+python experiments/run_benchmark.py results-v2/benchmark
+python experiments/make_tables.py PAPER_DIR
+python experiments/make_figures.py experiments/cache/images PAPER_DIR
 ```
 
-Open your browser and visit:
+The detection run takes about 70 minutes on four cores.
 
-```
-http://127.0.0.1:5000
-```
+## Folders
 
----
+| Folder | Contents |
+|---|---|
+| `steganography.py`, `utils.py`, `app.py` | method, quality measures, web app |
+| `tests/` | tests |
+| `experiments/` | image list, compared methods, detectors, tables and figures |
+| `results-v2/` | results of the current version |
+| `legacy/`, `results/`, `color-results/` | first version of the method and its results |
+| `datasets/` | benchmark images used with the first version |
 
-# Evaluation Metrics
+## Authors
 
-## Local Variance (σ²)
+Rakshit Awadhiya, Hardik Chanana, Aryan Verma
 
-Measures the spread of pixel intensities within a dynamically generated tile to estimate local texture complexity. Higher variance indicates more textured regions that are better suited for data embedding.
-
-**Formula**
-
-**σ² = (1/N) × Σ<sub>i=1</sub><sup>N</sup>(xᵢ − μ)²**
-
-where:
-
-- **N** = Number of pixels in a tile
-- **xi** = Pixel intensity
-- **μ** = Mean intensity of the tile
-
----
-
-## Mean Squared Error (MSE)
-
-Measures the average squared difference between the original image and the stego image across all RGB channels.
-
-**Formula**
-
-**MSE = (1 / 3MN) × Σ<sub>c∈{R,G,B}</sub> Σ<sub>i=1</sub><sup>M</sup> Σ<sub>j=1</sub><sup>N</sup>(I(i,j,c) − Iₛ(i,j,c))²**
-
-where:
-
-- **M × N** = Image dimensions
-- **I(i,j,c)** = Original pixel value
-- **Is(i,j,c)** = Stego pixel value
-- **c ∈ {R, G, B}**
-
-Lower MSE indicates less distortion.
-
----
-
-## Peak Signal-to-Noise Ratio (PSNR)
-
-Measures the visual quality of the stego image. Higher PSNR values indicate better imperceptibility.
-
-**Formula**
-
-**PSNR = 10 log₁₀ (255² / MSE)**
-
-where:
-
-- Maximum pixel value = **255**
-- **PSNR > 38 dB** is generally considered visually imperceptible for steganography.
-
----
-
-## Embedding Capacity (Bits Per Pixel)
-
-Represents the amount of secret information embedded per pixel.
-
-**Formula**
-
-**Capacity (BPP) = Embedded Bits / Total Pixels**
-
-Higher capacity allows more secret data but may increase detectability.
-
----
-
-## Chi-Square Analysis
-
-Evaluates whether the statistical distribution of pixel values has been significantly altered after embedding.
-
-- Lower statistical deviation indicates stronger resistance against Chi-Square steganalysis.
-- The proposed HDT-PVD maintains near-natural pixel distributions across all channels.
-
----
-
-## RS Steganalysis
-
-RS analysis partitions pixels into regular and singular groups to detect hidden data.
-
-A secure steganographic algorithm satisfies:
-
-```text
-RM ≈ R−M
-SM ≈ S−M
-```
-
-where:
-
-- **RM** = Regular groups after positive flipping
-- **R−M** = Regular groups after negative flipping
-- **SM** = Singular groups after positive flipping
-- **S−M** = Singular groups after negative flipping
-
-The proposed HDT-PVD maintains balanced RS statistics, making it resistant to RS-based detection.
-
-# Experimental Results
-
-| Image Type | Payload | PSNR | Capacity |
-|------------|---------|------|----------|
-| Grayscale | Variable | ~42 dB | ~0.11 BPP |
-| RGB | 6000 Bytes | ~38 dB | High Capacity |
-
-The proposed framework maintains:
-
-- Excellent visual quality
-- Balanced RGB channel statistics
-- Resistance against common steganalysis attacks
-
----
-
-# Comparison with Existing Methods
-
-| Metric | Proposed HDT-PVD | EPIS (Ismail et al., 2026) | Adaptive PVD (Pradhan et al., 2017) |
-|---------|-----------------|----------------------------|-------------------------------------|
-| Primary Goal | Maximum Stealth | Maximum Payload | Balanced Embedding |
-| Adaptivity | Dynamic Median Variance | Canny + Sobel | Static Block Correlation |
-| Embedding Logic | Dynamic Tiling PVD | MSB + LSB | Directional PVD |
-| Average PSNR | ~42 dB (Gray)<br>~38 dB (RGB) | 42.27 dB | 50.93 dB |
-| Capacity | ~0.11 BPP | 2.97 BPP | 1.83 BPP |
-| PDH Resistance | ✅ Passed | Not Tested | ✅ Passed |
-| Chi-Square | Strong Resistance | 0.1240 | Not Tested |
-| RS Analysis | Passed | 32.7% Detection | Passed |
-
----
-
-# Technologies Used
-
-- Python
-- Flask
-- NumPy
-- Pillow
-- OpenCV
-- SciPy
-- Matplotlib
-
----
-
-# Authors
-
-- **Rakshit Awadhiya**
-- **Hardik Chanana**
-- **Aryan Verma**
-
-B.Tech Computer Science Engineering
-
----
-
-# License
-
-This project is intended **solely for academic and research purposes**.
+For academic and research use.
