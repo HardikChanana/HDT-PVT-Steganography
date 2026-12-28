@@ -1,6 +1,6 @@
 """Embed, extract features and train detectors.
 
-Usage: python experiments/run_detection.py pilot|pilot4|main|boss IMAGE_DIR OUT_DIR
+Usage: python experiments/run_detection.py pilot|pilot4|pilot5|confirm5|main|boss IMAGE_DIR OUT_DIR
 The first 400 images of image_list.csv are the pilot set (design choices); the
 other 2,000 are used only for the reported results. "boss" runs the same
 comparison on the BOSSbase 1.01 images listed in boss_list.txt.
@@ -26,7 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PAYLOADS = (0.1, 0.2, 0.4)
 CHUNK = 100
 SPLITS = 10
-TABLES = {"pilot": methods.PILOT, "pilot4": methods.PILOT4}
+TABLES = {"pilot": methods.PILOT, "pilot4": methods.PILOT4,
+          "pilot5": methods.PILOT5,
+          "confirm5": {k: methods.PILOT5[k] for k in ("variable", "boost")}}
 
 
 def work(args):

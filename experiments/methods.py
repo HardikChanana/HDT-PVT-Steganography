@@ -240,3 +240,61 @@ PILOT4 = {
     "parity_pivot": parity_pivot,
     "hill": hill,
 }
+
+
+def cost_bits(rule):
+    """Trial: the texture cost, not only the range, sets the bits of a pixel.
+
+    Cost, ranges and pivots are all computed from things embedding leaves
+    unchanged, so the receiver derives the same bit map.
+    """
+    cfg = hdt.Config()
+
+    def patched(px, tiles, lows, ups, nb, _orig=hdt.range_image):
+        pivot, shift, bits, mid = _orig(px, tiles, lows, ups, nb)
+        cost = hdt.texture_cost(mid)
+        e = px - pivot
+        kmax = np.zeros_like(bits)            # most bits the range can carry
+        for s in range(8):
+            m = shift == s
+            i = np.searchsorted(ups[s], np.abs(e[m]))
+            lo, up, pv = lows[s][i], ups[s][i], pivot[m]
+            side = np.where(e[m] > 0, np.minimum(up, 255 - pv), np.minimum(up, pv))
+            reach = np.maximum(np.minimum(up, pv), np.minimum(up, 255 - pv))
+            size = np.where(i == 0, reach + 1, side - lo + 1)
+            kmax[m] = np.floor(np.log2(np.maximum(size, 1))).astype(np.int64)
+        usable = bits > 0
+        q10, q30 = np.quantile(cost[usable], [0.10, 0.30], method="lower")
+        if rule == "three_levels":            # 3 bits busiest 10 %, 2 next 20 %
+            want = np.where(cost <= q10, 3, np.where(cost <= q30, 2, 1))
+        elif rule == "two_levels":            # 2 bits busiest 30 %
+            want = np.where(cost <= q30, 2, 1)
+        elif rule == "cap_by_cost":           # range bits, limited by cost level
+            want = np.minimum(bits, np.where(cost <= q10, 3, np.where(cost <= q30, 2, 1)))
+        else:                                 # "boost": one extra bit when busy
+            want = bits + (cost <= q10)
+        return pivot, shift, np.where(usable, np.minimum(want, kmax), 0), mid
+
+    def f(img, bits, key, check=False):
+        orig = hdt.range_image
+        hdt.range_image = patched
+        try:
+            data = np.packbits(bits).tobytes()
+            stego = hdt.embed_array(img, data, key, cfg)[0]
+            if check:
+                assert hdt.extract_array(stego, key, cfg) == data
+            return stego
+        finally:
+            hdt.range_image = orig
+    return f
+
+
+# HILL-style cost choosing the number of bits (pilot images)
+PILOT5 = {
+    "variable": ours(),
+    "three_levels": cost_bits("three_levels"),
+    "two_levels": cost_bits("two_levels"),
+    "cap_by_cost": cost_bits("cap_by_cost"),
+    "boost": cost_bits("boost"),
+    "hill": hill,
+}
